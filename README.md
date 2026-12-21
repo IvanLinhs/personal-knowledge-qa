@@ -2,6 +2,36 @@
 
 首版设计草案 · 单人使用 · 本地部署
 
+[查看首版架构与目录模板](docs/architecture.md)
+
+## 运行第一阶段应用
+
+使用 Python 3.12，在项目根目录运行以下命令。服务与页面各占用一个终端。
+
+~~~powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.txt
+.\.venv\Scripts\python -m uvicorn backend.main:app --port 8071
+~~~
+
+~~~powershell
+.\.venv\Scripts\python -m streamlit run ui/app.py --server.address 127.0.0.1 --server.port 8501
+~~~
+
+打开 http://127.0.0.1:8501 ，选择“载入 Blender 示例”，提问“展台模型最终交付目录是什么？”。展开来源可以查看原段落。资料页支持导入 UTF-8 Markdown，同库同名上传会更新版本。
+
+默认使用 SQLite 和本地关键词匹配，回答展示命中的原文。上传文件和历史版本保存在本地数据库。启用 Ollama 时，在启动后端前配置环境变量 KB_EMBED_MODEL 和 KB_CHAT_MODEL，分别填写已经下载的向量模型和对话模型名称。OLLAMA_HOST 默认指向 http://127.0.0.1:11434 。切换向量模型或检索模式后，重新导入相关文件以建立对应索引。
+
+设置 DATABASE_URL 可连接已安装 pgvector 的 PostgreSQL 数据库。服务首次启动时创建表，数据库用户需要相应权限。
+
+资料页支持 Markdown（1 MB）和文本 PDF（20 MB）。PDF 引用按文件实际页序从 1 起算，跳过空白页并保留页码。纯扫描件请先做 OCR。更新失败时可重新上传，旧版继续可查。确认删除会移除该文件全部版本和引用原文。当前每次提问独立检索。
+
+运行接口测试：
+
+~~~powershell
+.\.venv\Scripts\python -m unittest discover -s tests -v
+~~~
+
 “上次做展台模型时，我把导出的文件放在哪个目录？”这类问题的答案藏在自己的项目记录里。用户可以把笔记和参考手册放进同一个知识库，用中文提问，沿回答中的引用回到原文。Blender 是第一个演示用的主题。用户也可以新建读书笔记、摄影或其他主题的库。
 
 ## 使用流程
