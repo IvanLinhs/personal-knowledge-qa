@@ -73,7 +73,7 @@ def upload(lib: str, file: UploadFile):
     pdf = suffix.endswith(".pdf")
     html = suffix.endswith((".html", ".htm"))
     html_zip = suffix.endswith(".zip")
-    limit = 20 if pdf or html_zip else 5 if html else 1
+    limit = 512 if html_zip else 20 if pdf else 5 if html else 1
     raw = file.file.read(limit*1024*1024 + 1)
     if len(raw) > limit*1024*1024:
         raise HTTPException(413, f"当前格式支持 {limit} MB 以内的文件。")

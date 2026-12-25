@@ -47,7 +47,7 @@ st.title(libs[lib])
 base = f"/libraries/{lib}"
 qa, documents = st.tabs(["问答", "资料"])
 with documents:
-    file = st.file_uploader("Markdown、PDF、HTML 或 HTML ZIP · 同名更新版本", type=["md","pdf","html","htm","zip"], key="upload_"+lib)
+    file = st.file_uploader("Markdown、PDF、HTML 或 HTML ZIP（ZIP 最大 512 MB）· 同名更新版本", type=["md","pdf","html","htm","zip"], key="upload_"+lib)
     if st.button("导入资料", disabled=file is None):
         result = call("POST", base+"/documents", files={"file": (file.name, file.getvalue())})
         st.session_state.pop("answer_"+lib, None)
