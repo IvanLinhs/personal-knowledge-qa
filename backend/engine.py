@@ -69,7 +69,7 @@ class HtmlTextParser(HTMLParser):
         self.current = []
         self.parts = []
         self.skip = 0
-        self.in_content = False
+        self.in_content = True
 
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
