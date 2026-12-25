@@ -6,6 +6,8 @@ import math
 import os
 import re
 import requests
+from html.parser import HTMLParser
+from zipfile import BadZipFile, ZipFile
 from fastapi import HTTPException
 
 
@@ -54,6 +56,82 @@ def sections(text):
             flush()
     flush()
     return result
+
+
+class HtmlTextParser(HTMLParser):
+    """Keep readable headings and paragraphs from an offline documentation page."""
+    ignored = {"script", "style", "nav", "header", "footer", "aside", "noscript"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.level = 0
+        self.heading = []
+        self.current = []
+        self.parts = []
+        self.skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag in self.ignored:
+            self.skip += 1
+        if self.skip:
+            return
+        if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+            self.level = int(tag[1])
+            self.current = []
+        elif tag in {"p", "li", "pre", "code", "dt", "dd"}:
+            self.current = []
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if self.skip:
+            if tag in self.ignored:
+                self.skip -= 1
+            return
+        value = " ".join("".join(self.current).split())
+        if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+            if value:
+                self.heading = [(n, h) for n, h in self.heading if n < self.level]
+                self.heading.append((self.level, value))
+        elif tag in {"p", "li", "pre", "code", "dt", "dd"} and value:
+            self.parts.append((" / ".join(h for _, h in self.heading) or "正文", value))
+        self.current = []
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.current.append(data)
+
+
+def html_sections(raw):
+    try:
+        parser = HtmlTextParser()
+        parser.feed(raw.decode("utf-8-sig", errors="replace"))
+        text = "\n".join(body for _, body in parser.parts)
+        result = []
+        for heading, body in parser.parts:
+            for start in range(0, len(body), 1200):
+                result.append((heading, body[start:start + 1200]))
+        if not result:
+            raise HTTPException(422, "HTML 中未提取到正文内容。")
+        return result
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, "HTML 解析失败，请检查文件后重试。") from exc
+
+
+def html_zip_sections(raw):
+    try:
+        with ZipFile(BytesIO(raw)) as archive:
+            html_files = [item for item in archive.infolist()
+                          if not item.is_dir() and item.filename.lower().endswith((".html", ".htm"))]
+            if not html_files:
+                raise HTTPException(422, "ZIP 中没有 HTML 文档。")
+            result = []
+            for item in html_files:
+                for heading, body in html_sections(archive.read(item)):
+                    result.append((f"{item.filename} / {heading}", body))
+            return result
+    except (BadZipFile, KeyError, OSError) as exc:
+        raise HTTPException(422, "HTML ZIP 解析失败，请检查压缩包后重试。") from exc
 
 
 def ollama(endpoint, payload):

@@ -67,15 +67,25 @@ def documents(lib: str):
 @app.post("/libraries/{lib}/documents")
 def upload(lib: str, file: UploadFile):
     name = PureWindowsPath(file.filename or "").name
-    if not name.lower().endswith((".md", ".pdf")):
-        raise HTTPException(415, "请选择 Markdown 或 PDF 文件。")
-    pdf = name.lower().endswith(".pdf")
-    limit = 20 if pdf else 1
+    suffix = name.lower()
+    if not suffix.endswith((".md", ".pdf", ".html", ".htm", ".zip")):
+        raise HTTPException(415, "请选择 Markdown、PDF、HTML 或 HTML ZIP 文件。")
+    pdf = suffix.endswith(".pdf")
+    html = suffix.endswith((".html", ".htm"))
+    html_zip = suffix.endswith(".zip")
+    limit = 20 if pdf or html_zip else 5 if html else 1
     raw = file.file.read(limit*1024*1024 + 1)
     if len(raw) > limit*1024*1024:
         raise HTTPException(413, f"当前格式支持 {limit} MB 以内的文件。")
     try:
-        parts = engine.pdf_sections(raw) if pdf else engine.sections(raw.decode("utf-8-sig"))
+        if pdf:
+            parts = engine.pdf_sections(raw)
+        elif html:
+            parts = engine.html_sections(raw)
+        elif html_zip:
+            parts = engine.html_zip_sections(raw)
+        else:
+            parts = engine.sections(raw.decode("utf-8-sig"))
     except UnicodeDecodeError:
         raise HTTPException(422, "笔记需要使用 UTF-8 编码。")
     if not parts:

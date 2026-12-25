@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from zipfile import ZipFile
 from io import BytesIO
 from pypdf import PdfWriter
 from pypdf.generic import DictionaryObject, NameObject, DecodedStreamObject
@@ -89,6 +90,24 @@ class WorkflowTests(unittest.TestCase):
         result = self.ask(question="Blender export").json()
         self.assertEqual(result["sources"][0]["heading"], "第 2 页")
         self.assertIn("booth.glb", result["answer"])
+
+    def test_html_and_offline_html_zip_import(self):
+        html = b"""<html><head><style>ignore</style></head><body>
+        <nav>Navigation should not be searchable</nav><h1>Blender Manual</h1>
+        <h2>Export</h2><p>Export selected objects to booth.glb.</p>
+        <script>secret_should_not_be_found</script></body></html>"""
+        self.assertEqual(self.upload(html, "manual.html").status_code, 200)
+        result = self.ask(question="How do I export selected objects?").json()
+        self.assertIn("booth.glb", result["answer"])
+        self.assertEqual(result["sources"][0]["heading"], "Blender Manual / Export")
+        self.assertEqual(self.ask(question="Navigation should not be searchable").json()["sources"], [])
+        bundle = BytesIO()
+        with ZipFile(bundle, "w") as archive:
+            archive.writestr("manual/index.html", html)
+            archive.writestr("manual/empty.txt", "ignored")
+        self.assertEqual(self.upload(bundle.getvalue(), "blender-manual.zip").status_code, 200)
+        result = self.ask(question="How do I export selected objects?").json()
+        self.assertTrue(result["sources"][0]["heading"].startswith("manual/index.html /"))
 
     def test_delete_all_versions_within_library(self):
         doc = self.upload().json()["id"]
