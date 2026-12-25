@@ -69,9 +69,14 @@ class HtmlTextParser(HTMLParser):
         self.current = []
         self.parts = []
         self.skip = 0
+        self.in_content = False
 
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
+        if tag == "article":
+            self.in_content = True
+            self.current = []
+            return
         if tag in self.ignored:
             self.skip += 1
         if self.skip:
@@ -79,11 +84,15 @@ class HtmlTextParser(HTMLParser):
         if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
             self.level = int(tag[1])
             self.current = []
-        elif tag in {"p", "li", "pre", "code", "dt", "dd"}:
+        elif tag in {"p", "li", "pre", "code", "dt", "dd", "div", "section", "article", "main"}:
             self.current = []
 
     def handle_endtag(self, tag):
         tag = tag.lower()
+        if tag == "article":
+            self.in_content = False
+            self.current = []
+            return
         if self.skip:
             if tag in self.ignored:
                 self.skip -= 1
@@ -93,12 +102,12 @@ class HtmlTextParser(HTMLParser):
             if value:
                 self.heading = [(n, h) for n, h in self.heading if n < self.level]
                 self.heading.append((self.level, value))
-        elif tag in {"p", "li", "pre", "code", "dt", "dd"} and value:
+        elif tag in {"p", "li", "pre", "code", "dt", "dd", "div", "section", "article", "main"} and value:
             self.parts.append((" / ".join(h for _, h in self.heading) or "正文", value))
         self.current = []
 
     def handle_data(self, data):
-        if not self.skip:
+        if self.in_content and not self.skip:
             self.current.append(data)
 
 
@@ -127,8 +136,16 @@ def html_zip_sections(raw):
                 raise HTTPException(422, "ZIP 中没有 HTML 文档。")
             result = []
             for item in html_files:
-                for heading, body in html_sections(archive.read(item)):
+                try:
+                    parts = html_sections(archive.read(item))
+                except HTTPException as exc:
+                    if exc.status_code == 422 and "未提取到正文" in str(exc.detail):
+                        continue
+                    raise
+                for heading, body in parts:
                     result.append((f"{item.filename} / {heading}", body))
+            if not result:
+                raise HTTPException(422, "ZIP 中未提取到 HTML 正文内容。")
             return result
     except (BadZipFile, KeyError, OSError) as exc:
         raise HTTPException(422, "HTML ZIP 解析失败，请检查压缩包后重试。") from exc
